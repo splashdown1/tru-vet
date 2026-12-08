@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1419">
+<title>TRU VET</title>
+<style>
+:root{
+  --bg:#0f1419;--ink:#e8f0f5;--dim:#8fa3b0;--line:#24303a;
+  --sky:#7ec8e3;--card:#172028;--bad:#c45c4a;--warn:#d4a84b;--ok:#6a9e6e;
+  --redflag:#c45c4a;--investigate:#d4a84b;--pass:#6a9e6e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,serif}
+button,textarea,select{font:inherit;color:inherit}
+header{padding:18px 16px 8px}
+h1{font-size:22px;letter-spacing:.14em;margin:0;font-weight:normal}
+h1 span{color:var(--sky)}
+.sub{color:var(--dim);font-size:13px;margin:6px 0 0;max-width:42em}
+.panel{padding:8px 16px 0}
+label{display:block;color:var(--dim);font-size:12px;letter-spacing:.08em;margin-bottom:6px}
+textarea{
+  width:100%;min-height:160px;background:#0b1014;border:1px solid var(--line);
+  border-radius:10px;padding:12px;resize:vertical;line-height:1.5;
+}
+.actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px 8px}
+button{
+  background:var(--sky);color:#0f1419;border:0;border-radius:8px;
+  padding:10px 14px;font-weight:bold;cursor:pointer;
+}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);font-weight:normal}
+button:disabled{opacity:.4;cursor:default}
+main{padding:8px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.k{color:var(--sky);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.score-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 4px}
+.badge{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;
+  font-size:13px;font-weight:bold;letter-spacing:.04em;
+}
+.badge.red{background:rgba(196,92,74,.18);color:var(--redflag);border:1px solid rgba(196,92,74,.4)}
+.badge.yellow{background:rgba(212,168,75,.15);color:var(--investigate);border:1px solid rgba(212,168,75,.35)}
+.badge.green{background:rgba(106,158,110,.15);color:var(--pass);border:1px solid rgba(106,158,110,.35)}
+.flag{border-left:3px solid var(--bad);padding-left:12px;margin:10px 0}
+.flag.warn{border-left-color:var(--warn)}
+.flag.ok{border-left-color:var(--ok)}
+.q{margin:8px 0;padding:8px 0;border-bottom:1px solid var(--line)}
+.q:last-child{border-bottom:0}
+.q .ask{font-weight:bold}
+.q .expect{color:var(--dim);font-size:14px;margin-top:4px}
+.src{color:var(--dim);font-size:12px;margin-top:10px}
+.memo{
+  white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:13px;line-height:1.5;background:#0b1014;border:1px solid var(--line);
+  border-radius:10px;padding:14px;margin-top:8px;
+}
+.hidden{display:none}
+.chip-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}
+.chip{background:#1a242c;border:1px solid var(--line);border-radius:99px;padding:5px 10px;font-size:12px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>TRU <span>VET</span></h1>
+  <p class="sub">Offline claim stress-tester. Paste a pitch, whitepaper excerpt, or architecture claim. Flags wrappers, physics gaps, and contradictions. Generates the blunt questions an investor should ask. Zero network. A gap stays a gap.</p>
+</header>
+
+<div class="panel">
+  <label for="pitch">CLAIM / PITCH TEXT</label>
+  <textarea id="pitch" placeholder="Paste the startup claim, architecture description, or key paragraphs from a deck or whitepaper…"></textarea>
+  <div class="chip-row">
+    <span class="chip">AI / model claims</span>
+    <span class="chip">Local-first / offline</span>
+    <span class="chip">Security / air-gap</span>
+    <span class="chip">Compute & latency</span>
+    <span class="chip">Unit economics</span>
+  </div>
+</div>
+
+<div class="actions">
+  <button id="run">Stress-Test</button>
+  <button id="clear" class="ghost">Clear</button>
+  <button id="export" class="ghost" disabled>Copy Memo</button>
+</div>
+
+<main id="out"></main>
+
+<script>
+/* TRU VET — deterministic rule engine. No LLM. No network. */
+
+const RULES = [
+  // --- AI / Model wrappers ---
+  {
+    id: "wrapper-api",
+    cat: "AI Wrapper",
+    severity: "red",
+    test: t => /proprietary\s+ai|our\s+own\s+(ai|model|llm)|custom\s+(foundation\s+)?model|unique\s+ai/i.test(t) &&
+               /(openai|anthropic|claude|gpt-4|gpt-3|gemini|llama|mistral|api\s+key|third[- ]party\s+(api|model)|call(s|ing)?\s+(the\s+)?api)/i.test(t),
+    title: "Proprietary AI claim + third-party model dependency",
+    detail: "Text claims proprietary or unique AI while also referencing OpenAI, Anthropic, Gemini, Llama, or generic API calls. Classic thin-wrapper signal.",
+    questions: [
+      {ask: "Which model weights do you own and control end-to-end?", expect: "Real answer names owned weights or fine-tunes with clear license. Dodge: 'we use the best available models'."},
+      {ask: "If the upstream API raises prices 5× or changes terms, what happens to your unit economics?", expect: "Clear margin sensitivity or migration plan. Silence or 'we'll figure it out' is a red flag."}
+    ]
+  },
+  {
+    id: "prompt-wrapper",
+    cat: "AI Wrapper",
+    severity: "yellow",
+    test: t => /(prompt\s+engineering|system\s+prompt|chain[- ]of[- ]thought|rag\s+pipeline|retrieval[- ]augmented)/i.test(t) &&
+               /(proprietary|moat|defensible|secret\s+sauce|unique\s+ip)/i.test(t),
+    title: "Prompt / RAG pipeline presented as durable moat",
+    detail: "Heavy reliance on prompting or RAG language paired with moat claims. Prompt text and retrieval patterns are usually easy to replicate.",
+    questions: [
+      {ask: "What stops a competitor from copying the same system prompt and retrieval stack in a weekend?", expect: "Data advantage, distribution, or regulatory lock-in. Pure prompt IP is weak."}
+    ]
+  },
+  {
+    id: "no-model-details",
+    cat: "AI Opacity",
+    severity: "yellow",
+    test: t => /(ai[- ]powered|powered\s+by\s+ai|uses\s+ai|machine\s+learning|llm)/i.test(t) &&
+               !/(model\s+size|parameters|weights|fine[- ]tun|quantiz|onnx|gguf|llama\.cpp|ollama|local\s+model|edge\s+model)/i.test(t),
+    title: "AI claims with zero model or inference details",
+    detail: "Mentions AI / ML / LLM but never names model class, size, quantization, or where inference runs. Hard to evaluate cost or feasibility.",
+    questions: [
+      {ask: "Where does inference actually run, and what is the model size / quantization?", expect: "Concrete numbers or named open weights. Vague 'cloud AI' is insufficient."}
+    ]
+  },
+
+  // --- Local-first / Offline / Air-gap ---
+  {
+    id: "airgap-cloud-auth",
+    cat: "Local-First Contradiction",
+    severity: "red",
+    test: t => /(air[- ]?gapped|fully\s+offline|zero\s+network|no\s+internet|works\s+without\s+(the\s+)?(net|internet|connection))/i.test(t) &&
+               /(cloud\s+auth|oauth|login\s+required|requires\s+(an?\s+)?account|sign[- ]?in|firebase|supabase|auth0)/i.test(t),
+    title: "Air-gapped / offline claim + cloud authentication",
+    detail: "Promises offline or air-gapped operation while also requiring cloud login or OAuth. These cannot both be true for the core path.",
+    questions: [
+      {ask: "Show the exact code path that runs with network disabled and no prior tokens.", expect: "Working demo or clear local identity store. 'We cache the token' still needs initial cloud contact."}
+    ]
+  },
+  {
+    id: "offline-telemetry",
+    cat: "Local-First Contradiction",
+    severity: "red",
+    test: t => /(offline[- ]first|fully\s+offline|local[- ]only|no\s+telemetry|zero\s+telemetry)/i.test(t) &&
+               /(analytics|telemetry|sentry|mixpanel|amplitude|segment\.io|posthog|tracks?\s+usage)/i.test(t),
+    title: "Offline / no-telemetry claim + analytics language",
+    detail: "Claims zero telemetry or pure offline while still describing analytics or usage tracking. Conflict.",
+    questions: [
+      {ask: "Is any usage data ever leaving the device, even anonymized?", expect: "Hard no, or explicit opt-in with local-only default."}
+    ]
+  },
+  {
+    id: "local-first-vague",
+    cat: "Local-First Opacity",
+    severity: "yellow",
+    test: t => /(local[- ]first|runs\s+locally|on[- ]device|edge\s+ai|browser[- ]based)/i.test(t) &&
+               !/(indexeddb|localstorage|service\s+worker|wasm|webgpu|sqlite|filesystem|opfs)/i.test(t),
+    title: "Local-first claim without storage or runtime specifics",
+    detail: "Says local / on-device / browser but never names the actual persistence or compute primitive. Easy to over-claim.",
+    questions: [
+      {ask: "What is the exact local storage and compute surface (IndexedDB, OPFS, WASM, WebGPU, etc.)?", expect: "Named primitives and size limits."}
+    ]
+  },
+
+  // --- Compute / Latency / Physics ---
+  {
+    id: "realtime-edge-no-budget",
+    cat: "Compute Physics",
+    severity: "red",
+    test: t => /(real[- ]time|realtime|low[- ]latency|< ?50\s*ms|< ?100\s*ms|instant)/i.test(t) &&
+               /(edge|on[- ]device|mobile|phone|browser|laptop)/i.test(t) &&
+               !/(quantiz|int4|int8|gguf|onnx|tensorrt|coreml|mlc|webgpu|memory\s+budget|vram|ram\s+limit)/i.test(t),
+    title: "Real-time edge inference claim without memory or quant details",
+    detail: "Promises real-time or very low latency on edge / mobile / browser without mentioning quantization, memory budget, or runtime. Physics often does not cooperate.",
+    questions: [
+      {ask: "What is the model size after quantization and the measured tokens/sec on the target device?", expect: "Numbers from real hardware, not cloud benchmarks."}
+    ]
+  },
+  {
+    id: "throughput-fantasy",
+    cat: "Compute Physics",
+    severity: "yellow",
+    test: t => /(million(s)?\s+of\s+(users|requests|inferences)|billions?\s+of\s+tokens|unlimited\s+scale)/i.test(t) &&
+               !/(cost\s+per|unit\s+economics|gpu\s+hours|inference\s+cost|\$\/|margin)/i.test(t),
+    title: "Massive scale claim with no unit-cost language",
+    detail: "Large user or token volume claims without any discussion of cost per inference or margin. Scale without economics is incomplete.",
+    questions: [
+      {ask: "What is your fully-loaded cost per 1k tokens or per active user at the claimed scale?", expect: "Clear number and sensitivity to model price changes."}
+    ]
+  },
+
+  // --- Security ---
+  {
+    id: "security-theater",
+    cat: "Security",
+    severity: "yellow",
+    test: t => /(bank[- ]grade|military[- ]grade|unbreakable|perfect\s+security|zero[- ]trust\s+architecture)/i.test(t) &&
+               !/(threat\s+model|encryption\s+at\s+rest|key\s+management|audit|penetration)/i.test(t),
+    title: "Strong security adjectives without threat model",
+    detail: "Uses high-assurance security language without describing threat model, key management, or audit posture.",
+    questions: [
+      {ask: "What is the concrete threat model and who has performed an independent review?", expect: "Named threats and evidence of review, not adjectives."}
+    ]
+  },
+
+  // --- Generic opacity / missing load-bearing detail ---
+  {
+    id: "moat-no-evidence",
+    cat: "Moat Claim",
+    severity: "yellow",
+    test: t => /(strong\s+moat|defensible\s+moat|unassailable|network\s+effects|data\s+moat)/i.test(t) &&
+               !/(proprietary\s+data|exclusive\s+contract|regulatory|patent|switching\s+cost)/i.test(t),
+    title: "Moat language without identifiable source of defensibility",
+    detail: "Asserts a moat but never names the actual barrier (data, regulation, distribution, switching cost, IP).",
+    questions: [
+      {ask: "Name the specific asset or structural advantage that a well-funded competitor cannot buy or copy in 12–18 months.", expect: "Concrete answer. Generic 'our AI' or 'our data' without exclusivity is weak."}
+    ]
+  }
+];
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function scoreSeverity(flags){
+  const reds = flags.filter(f => f.severity === "red").length;
+  const yellows = flags.filter(f => f.severity === "yellow").length;
+  if(reds >= 2) return {label:"RED FLAG", cls:"red", summary:"Multiple high-severity contradictions or physics gaps."};
+  if(reds === 1) return {label:"RED FLAG", cls:"red", summary:"At least one load-bearing claim is in direct conflict with other statements or known constraints."};
+  if(yellows >= 3) return {label:"INVESTIGATE", cls:"yellow", summary:"Several opacity or weak-moat signals. Needs live diligence."};
+  if(yellows >= 1) return {label:"INVESTIGATE", cls:"yellow", summary:"Some claims lack the detail required to underwrite them."};
+  if(flags.length === 0) return {label:"PASS (thin)", cls:"green", summary:"No automatic red or yellow patterns fired. This is not a clean bill of health — only that the common vaporware fingerprints were absent."};
+  return {label:"PASS (thin)", cls:"green", summary:"No high-severity patterns matched."};
+}
+
+function runVet(text){
+  const t = (text || "").trim();
+  if(!t){
+    return {empty:true};
+  }
+  const flags = RULES.filter(r => r.test(t)).map(r => ({
+    id: r.id, cat: r.cat, severity: r.severity,
+    title: r.title, detail: r.detail, questions: r.questions || []
+  }));
+  const score = scoreSeverity(flags);
+  const questions = [];
+  flags.forEach(f => f.questions.forEach(q => questions.push({...q, cat: f.cat})));
+  // Always add a couple of generic diligence questions
+  questions.push({
+    cat: "General",
+    ask: "Walk me through the single hardest technical risk that could kill the product in the next 12 months.",
+    expect: "Specific technical risk with mitigation. 'Execution' or 'competition' alone is soft."
+  });
+  questions.push({
+    cat: "General",
+    ask: "What would a skeptical senior engineer say is the weakest link in this architecture?",
+    expect: "Honest gap. Founders who cannot name one are usually not deep enough."
+  });
+  return {empty:false, flags, score, questions, wordCount: t.split(/\s+/).filter(Boolean).length};
+}
+
+function render(result){
+  const out = document.getElementById("out");
+  if(result.empty){
+    out.innerHTML = `<article class="card"><div class="k">GAP</div><div style="margin-top:6px">Paste a claim first.</div></article>`;
+    document.getElementById("export").disabled = true;
+    window.__memo = "";
+    return;
+  }
+  const {flags, score, questions, wordCount} = result;
+  let html = "";
+  html += `<article class="card">
+    <div class="k">VERDICT</div>
+    <div class="score-row"><span class="badge ${score.cls}">${esc(score.label)}</span></div>
+    <div>${esc(score.summary)}</div>
+    <div class="src">${wordCount} words scanned · ${flags.length} pattern(s) fired · rules are deterministic, not exhaustive</div>
+  </article>`;
+
+  if(flags.length){
+    html += `<article class="card"><div class="k">FLAGS</div>`;
+    flags.forEach(f => {
+      const cls = f.severity === "red" ? "flag" : "flag warn";
+      html += `<div class="${cls}">
+        <div style="font-size:12px;color:var(--dim);letter-spacing:.06em">${esc(f.cat)} · ${f.severity.toUpperCase()}</div>
+        <div style="margin:2px 0 4px"><strong>${esc(f.title)}</strong></div>
+        <div style="font-size:14px;color:var(--dim)">${esc(f.detail)}</div>
+      </div>`;
+    });
+    html += `</article>`;
+  } else {
+    html += `<article class="card"><div class="k">FLAGS</div>
+      <div class="flag ok">No automatic high-severity patterns matched. Still ask the general questions below.</div>
+    </article>`;
+  }
+
+  html += `<article class="card"><div class="k">ADVERSARIAL QUESTIONS</div>`;
+  questions.forEach((q,i) => {
+    html += `<div class="q">
+      <div class="ask">${i+1}. ${esc(q.ask)}</div>
+      <div class="expect">Real answer sounds like: ${esc(q.expect)}</div>
+    </div>`;
+  });
+  html += `</article>`;
+
+  // Build plain-text memo
+  let memo = `TRU VET — DUE DILIGENCE MEMO\n`;
+  memo += `Generated locally · zero network · deterministic rules\n`;
+  memo += `----------------------------------------\n`;
+  memo += `VERDICT: ${score.label}\n${score.summary}\n\n`;
+  memo += `WORDS SCANNED: ${wordCount}\nFLAGS FIRED: ${flags.length}\n\n`;
+  if(flags.length){
+    memo += `FLAGS\n`;
+    flags.forEach(f => {
+      memo += `• [${f.severity.toUpperCase()}] ${f.cat}: ${f.title}\n  ${f.detail}\n`;
+    });
+    memo += `\n`;
+  }
+  memo += `QUESTIONS TO ASK\n`;
+  questions.forEach((q,i) => {
+    memo += `${i+1}. ${q.ask}\n   Expect: ${q.expect}\n`;
+  });
+  memo += `\n----------------------------------------\n`;
+  memo += `This is a stress-test of language patterns, not a substitute for live technical diligence,\ncode review, or financial underwriting. A clean result only means the common vaporware\nfingerprints were not present in the pasted text.\n`;
+
+  html += `<article class="card">
+    <div class="k">ONE-CLICK MEMO</div>
+    <div class="memo" id="memo-box">${esc(memo)}</div>
+  </article>`;
+
+  out.innerHTML = html;
+  window.__memo = memo;
+  document.getElementById("export").disabled = false;
+}
+
+document.getElementById("run").onclick = () => {
+  const text = document.getElementById("pitch").value;
+  render(runVet(text));
+};
+document.getElementById("clear").onclick = () => {
+  document.getElementById("pitch").value = "";
+  document.getElementById("out").innerHTML = "";
+  document.getElementById("export").disabled = true;
+  window.__memo = "";
+};
+document.getElementById("export").onclick = () => {
+  const m = window.__memo || "";
+  if(!m) return;
+  navigator.clipboard.writeText(m).then(() => {
+    const btn = document.getElementById("export");
+    const old = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => btn.textContent = old, 1200);
+  }).catch(() => {
+    // fallback: select the memo box
+    const box = document.getElementById("memo-box");
+    if(box){
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  });
+};
+</script>
+</body>
+</html>
